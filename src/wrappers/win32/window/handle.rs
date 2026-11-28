@@ -1,4 +1,4 @@
-use crate::dpi::{PhysicalPosition, PhysicalSize};
+﻿use crate::dpi::{PhysicalPosition, PhysicalSize};
 use crate::wrappers::win32::dpi::{Dpi, DpiAwarenessGuard};
 use crate::wrappers::win32::style::WindowStyle;
 use crate::wrappers::win32::user32::ExtendedUser32;
