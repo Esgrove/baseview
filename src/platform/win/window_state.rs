@@ -1,5 +1,6 @@
 use crate::dpi::{PhysicalSize, Size};
 use crate::platform::win::dpi::DpiScalingStrategy;
+use crate::platform::win::key_forwarding::KeyForwarding;
 use crate::platform::win::keyboard::KeyboardState;
 use crate::platform::win::waker::WindowWakerSource;
 use crate::platform::{BaseviewWindow, PlatformHandle, TimerHandle, WindowWaker};
@@ -30,6 +31,7 @@ pub(crate) struct WindowState {
     /// The HWND belonging to this window.
     pub hwnd: HWnd,
     pub keyboard_state: RefCell<KeyboardState>,
+    pub key_forwarding: RefCell<KeyForwarding>,
     pub mouse_button_counter: Cell<usize>,
     pub mouse_was_outside_window: Cell<bool>,
     pub cursor_icon: Cell<MouseCursor>,
@@ -50,6 +52,7 @@ impl WindowState {
         Self {
             hwnd,
             keyboard_state: RefCell::new(KeyboardState::new()),
+            key_forwarding: RefCell::default(),
             mouse_button_counter: Cell::new(0),
             mouse_was_outside_window: true.into(),
             cursor_icon: Cell::new(MouseCursor::Default),

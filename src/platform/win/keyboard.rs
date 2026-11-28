@@ -28,8 +28,9 @@ use std::collections::{HashMap, HashSet};
 use std::mem;
 use std::ops::RangeInclusive;
 
+use crate::platform::win::key_forwarding::KeyMessage;
 use crate::platform::BaseviewWindow;
-use crate::wrappers::win32::window::{HWnd, WmKeyboard};
+use crate::wrappers::win32::window::{HWnd, PostMessageExt, WmKeyboard};
 use crate::{Event, WindowEvent};
 use keyboard_types::{Code, Key, KeyState, KeyboardEvent, Location, Modifiers, NamedKey};
 use windows_sys::Win32::{
@@ -710,8 +711,24 @@ impl WmKeyboard for BaseviewWindow {
             )
         };
 
+        let message = KeyMessage { msg, wparam, lparam };
+
         if let Some(event) = opt_event {
-            self.handle_event(Event::Keyboard(event));
+            let status = self.handle_event(Event::Keyboard(event));
+            let forwarded = self.window_state.key_forwarding.borrow_mut().complete(message, status);
+
+            // Ignored keys go to the host window, as `EventStatus::Ignored` documents.
+            // Posting keeps the forwarded messages in order behind any pending input.
+            if let Some(forwarded) = forwarded {
+                if let Some(parent) = window.get_child_parent() {
+                    // SAFETY: The message is an unmodified keyboard message from the system.
+                    unsafe {
+                        parent.post_message(forwarded.msg, forwarded.wparam, forwarded.lparam)
+                    };
+                }
+            }
+        } else {
+            self.window_state.key_forwarding.borrow_mut().defer(message);
         }
 
         msg != WM_SYSKEYDOWN

@@ -1,4 +1,4 @@
-﻿use crate::dpi::{PhysicalPosition, PhysicalSize};
+use crate::dpi::{PhysicalPosition, PhysicalSize};
 use crate::wrappers::win32::dpi::{Dpi, DpiAwarenessGuard};
 use crate::wrappers::win32::style::WindowStyle;
 use crate::wrappers::win32::user32::ExtendedUser32;
@@ -23,10 +23,11 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetFocus, ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    DestroyWindow, GetSystemMetrics, GetWindowLongPtrW, GetWindowLongW, GetWindowRect, KillTimer,
-    PostMessageW, SetParent, SetTimer, SetWindowLongPtrW, SetWindowPos, ShowWindow, GWLP_USERDATA,
-    GWL_EXSTYLE, GWL_STYLE, SM_CXSCREEN, SM_CYSCREEN, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SWP_NOZORDER, SW_HIDE, SW_SHOW, WINDOW_LONG_PTR_INDEX, WM_USER,
+    DestroyWindow, GetAncestor, GetSystemMetrics, GetWindowLongPtrW, GetWindowLongW, GetWindowRect,
+    KillTimer, PostMessageW, SetParent, SetTimer, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+    GA_PARENT, GWLP_USERDATA, GWL_EXSTYLE, GWL_STYLE, SM_CXSCREEN, SM_CYSCREEN, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_SHOW, WINDOW_LONG_PTR_INDEX, WM_USER,
+    WS_CHILD,
 };
 
 pub(crate) const BV_WINDOW_MUST_CLOSE: u32 = WM_USER + 1;
@@ -304,6 +305,24 @@ impl HWnd {
         }
 
         Ok(())
+    }
+
+    /// Returns the parent of a child window, or `None` for a top-level window.
+    ///
+    /// `GetParent` would return the owner of a top-level popup instead,
+    /// so this checks `WS_CHILD` and asks `GetAncestor` for the real parent.
+    pub fn get_child_parent(&self) -> Option<HWnd> {
+        let style = self.get_style().ok()?;
+
+        if style.style & WS_CHILD == 0 {
+            return None;
+        }
+
+        // SAFETY: This type guarantees the HWND is safe to use.
+        let parent = unsafe { GetAncestor(self.as_raw(), GA_PARENT) };
+
+        // SAFETY: GetAncestor returns a valid window handle or null.
+        NonNull::new(parent).map(|parent| unsafe { HWnd::from_raw(parent) })
     }
 
     pub fn get_focused_window() -> HWND {
