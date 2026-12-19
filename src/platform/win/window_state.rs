@@ -1,5 +1,6 @@
 use crate::dpi::{PhysicalSize, Size};
 use crate::platform::win::dpi::DpiScalingStrategy;
+use crate::platform::win::frame_pacer::FramePacer;
 use crate::platform::win::key_forwarding::KeyForwarding;
 use crate::platform::win::keyboard::KeyboardState;
 use crate::platform::win::waker::WindowWakerSource;
@@ -26,6 +27,56 @@ impl TimerType for RedrawTimer {
     const TIMEOUT_MSEC: u32 = 15;
 }
 
+/// Turns redraw requests into paints, once per desktop composition when possible.
+pub(crate) enum FrameSource {
+    /// Invalidates the window after each desktop composition.
+    Paced(FramePacer),
+    /// Invalidates the window from a coarse `WM_TIMER`, if the pacer thread could not start.
+    Timer(TimerSlot<RedrawTimer>),
+}
+
+impl FrameSource {
+    fn new(hwnd: HWnd) -> Self {
+        match FramePacer::start(hwnd) {
+            Ok(pacer) => Self::Paced(pacer),
+            Err(e) => {
+                crate::warn!("Could not start the frame pacer, using a redraw timer: {}", e);
+                Self::Timer(TimerSlot::empty(hwnd))
+            }
+        }
+    }
+
+    pub fn start_if_not_running(&self) {
+        match self {
+            Self::Paced(pacer) => pacer.set_running(true),
+            Self::Timer(timer) => timer.start_if_not_running(),
+        }
+    }
+
+    pub fn set_running(&self, running: bool) {
+        match self {
+            Self::Paced(pacer) => pacer.set_running(running),
+            Self::Timer(timer) => timer.set_running(running),
+        }
+    }
+
+    /// Whether a fallback redraw timer is running, so its `WM_TIMER` should invalidate the window.
+    pub fn timer_is_running(&self) -> bool {
+        match self {
+            Self::Paced(_) => false,
+            Self::Timer(timer) => timer.is_running(),
+        }
+    }
+
+    /// Stops requesting paints. The window must call this before it is destroyed.
+    pub fn stop(&self) {
+        match self {
+            Self::Paced(pacer) => pacer.stop(),
+            Self::Timer(timer) => timer.kill(),
+        }
+    }
+}
+
 /// All data associated with the window.
 pub(crate) struct WindowState {
     /// The HWND belonging to this window.
@@ -38,7 +89,7 @@ pub(crate) struct WindowState {
 
     pub user32: LibraryModule<ExtendedUser32>,
     pub shared: Rc<WindowSharedState>,
-    pub(crate) redraw_timer: TimerSlot<RedrawTimer>,
+    pub(crate) frame_source: FrameSource,
     pub redraw_requested: Cell<bool>,
 
     #[cfg(feature = "opengl")]
@@ -56,7 +107,7 @@ impl WindowState {
             mouse_button_counter: Cell::new(0),
             mouse_was_outside_window: true.into(),
             cursor_icon: Cell::new(MouseCursor::Default),
-            redraw_timer: TimerSlot::empty(hwnd),
+            frame_source: FrameSource::new(hwnd),
             user32,
             shared,
             redraw_requested: Cell::new(false),
@@ -138,13 +189,13 @@ impl WindowState {
     pub fn request_redraw(&self) {
         self.redraw_requested.set(true);
 
-        self.redraw_timer.start_if_not_running();
+        self.frame_source.start_if_not_running();
     }
 
     pub fn setup_redraw_request_for_next_frame(&self) {
         let should_redraw_next_frame = self.redraw_requested.take();
 
-        self.redraw_timer.set_running(should_redraw_next_frame);
+        self.frame_source.set_running(should_redraw_next_frame);
     }
 
     pub fn request_redraw_after(&self, duration: Duration) {

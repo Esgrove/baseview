@@ -10,7 +10,7 @@ impl WmDraw for BaseviewWindow {
             return false;
         }
 
-        if !self.window_state.redraw_timer.is_running() {
+        if !self.window_state.frame_source.timer_is_running() {
             return false;
         };
 

@@ -3,6 +3,7 @@ mod dpi;
 mod draw;
 mod drop_target;
 mod error;
+mod frame_pacer;
 #[cfg(feature = "opengl")]
 pub mod gl;
 mod hook;

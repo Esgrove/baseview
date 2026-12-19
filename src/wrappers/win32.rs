@@ -1,5 +1,6 @@
 pub mod cursor;
 mod dpi;
+mod dwm;
 pub mod h_instance;
 mod library;
 mod rect;
@@ -11,6 +12,7 @@ pub mod uuid;
 pub mod window;
 
 pub use dpi::*;
+pub use dwm::*;
 pub use library::*;
 pub use rect::Rect;
 pub use shcore::*;

@@ -462,6 +462,16 @@ impl From<HWnd> for SyncHwnd {
     }
 }
 
+impl SyncHwnd {
+    /// Marks the whole client area for repainting.
+    ///
+    /// `InvalidateRect` may be called from any thread. The window's own thread then receives `WM_PAINT`.
+    #[inline]
+    pub fn invalidate_window(&self) {
+        self.0.invalidate_window()
+    }
+}
+
 pub trait PostMessageExt {
     /// # Safety
     ///

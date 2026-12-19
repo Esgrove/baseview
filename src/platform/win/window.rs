@@ -363,6 +363,8 @@ impl WindowImpl for BaseviewWindow {
 
     fn before_destroy(&self, window: HWnd) {
         let _ = window.revoke_drag_drop();
+        // The pacer thread must stop invalidating before this handle can be destroyed and reused.
+        self.window_state.frame_source.stop();
         // No need to destroy timers: they are all destroyed when the window is invalidated.
     }
 
